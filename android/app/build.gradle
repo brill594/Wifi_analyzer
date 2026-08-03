@@ -10,11 +10,12 @@ if (keystorePropertiesFile.exists()) {
     keystoreProperties.load(new FileInputStream(keystorePropertiesFile))
 }
 android {
-    compileSdkVersion 36
+    compileSdkVersion 37
+    ndkVersion "28.2.13676358"
     namespace "com.example.wifi_analyzer"
     defaultConfig {
         applicationId "com.example.wifi_analyzer"
-        minSdkVersion flutter.minSdkVersion
+        minSdkVersion 34
         targetSdkVersion 36
         versionCode 1
         versionName "1.0.1"
@@ -28,26 +29,32 @@ android {
     kotlinOptions { jvmTarget = '17' }
 
     signingConfigs {
-        release {
-            storeFile file(keystoreProperties['storeFile'])
-            storePassword keystoreProperties['storePassword']
-            keyAlias keystoreProperties['keyAlias']
-            keyPassword keystoreProperties['keyPassword']
-            v1SigningEnabled true
-            v2SigningEnabled true
+        if (keystorePropertiesFile.exists()) {
+            release {
+                storeFile file(keystoreProperties['storeFile'])
+                storePassword keystoreProperties['storePassword']
+                keyAlias keystoreProperties['keyAlias']
+                keyPassword keystoreProperties['keyPassword']
+                v1SigningEnabled true
+                v2SigningEnabled true
+            }
         }
     }
 
     buildTypes {
         release {
-            signingConfig signingConfigs.release
+            if (keystorePropertiesFile.exists()) {
+                signingConfig signingConfigs.release
+            }
             minifyEnabled true          // R8 混淆/压缩
             shrinkResources true        // 移除未用资源
             proguardFiles getDefaultProguardFile('proguard-android-optimize.txt'),
                     'proguard-rules.pro'
         }
         debug {
-            signingConfig signingConfigs.release // 可选：便于测试 release 签名
+            if (keystorePropertiesFile.exists()) {
+                signingConfig signingConfigs.release // 可选：便于测试 release 签名
+            }
         }
     }
 }

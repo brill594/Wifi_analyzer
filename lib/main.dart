@@ -174,33 +174,6 @@ int freqToChannel(int freq) {
   return -1;
 }
 
-// 从结果对象里尽可能推断带宽（优先 channelWidth，其次解析 capabilities 文本，最后按频段默认）
-int _inferBandwidthMhz(dynamic e) {
-  try {
-    final cw = e.channelWidth; // 可能是枚举
-    if (cw != null) {
-      final s = cw.toString(); // e.g. WiFiChannelWidth.width80
-      if (s.contains('320')) return 320;
-      if (s.contains('160')) return 160;
-      if (s.contains('80+80')) return 160; // 画图按160处理
-      if (s.contains('80')) return 80;
-      if (s.contains('40')) return 40;
-      if (s.contains('20')) return 20;
-    }
-  } catch (_) {}
-  try {
-    final caps = (e.capabilities ?? '') as String;
-    if (caps.contains('320')) return 320;
-    if (caps.contains('80+80')) return 160;
-    if (caps.contains('160')) return 160;
-    if (caps.contains('80')) return 80;
-    if (caps.contains('40')) return 40;
-    if (caps.contains('20')) return 20;
-  } catch (_) {}
-  // 默认：2.4G -> 20，5/6G -> 20
-  return 20;
-}
-
 /* ------------------------------ 页面 ------------------------------ */
 
 class HomePage extends StatefulWidget {
@@ -363,7 +336,9 @@ class _HomePageState extends State<HomePage> {
   Future<void> _shareJson() async {
     final f = _lastJsonFile ?? await _jsonFile();
     if (await f.exists()) {
-      await Share.shareXFiles([XFile(f.path)], text: 'Wi-Fi 扫描记录（JSON）');
+      await SharePlus.instance.share(
+        ShareParams(files: [XFile(f.path)], text: 'Wi-Fi 扫描记录（JSON）'),
+      );
     } else {
       if (!mounted) return;
       ScaffoldMessenger.of(context)
@@ -425,8 +400,8 @@ class _HomePageState extends State<HomePage> {
     final hasData = list.isNotEmpty;
 
     return Scaffold(
+      resizeToAvoidBottomInset: false,
       appBar: AppBar(
-        title: const Text('Wi-Fi Analyzer'),
         actions: [
           IconButton(tooltip: '历史', onPressed: _openHistory, icon: const Icon(Icons.history)),
           IconButton(tooltip: '打开 JSON', onPressed: _openJson, icon: const Icon(Icons.insert_drive_file_outlined)),
@@ -446,13 +421,19 @@ class _HomePageState extends State<HomePage> {
                 Row(
                   children: [
                     Expanded(
-                      child: TextField(
-                        controller: remarkCtrl,
-                        decoration: const InputDecoration(
-                          labelText: '备注（可选）',
-                          hintText: '例如：客厅，10月7日上午',
-                          border: OutlineInputBorder(),
-                          isDense: true,
+                      child: SegmentedButton<Band>(
+                        segments: const [
+                          ButtonSegment(value: Band.any, label: Text('全部')),
+                          ButtonSegment(value: Band.b24, label: Text('2.4G')),
+                          ButtonSegment(value: Band.b5, label: Text('5G')),
+                          ButtonSegment(value: Band.b6, label: Text('6G')),
+                        ],
+                        selected: {band},
+                        onSelectionChanged: (s) => setState(() => band = s.first),
+                        showSelectedIcon: false,
+                        style: ButtonStyle(
+                          visualDensity: VisualDensity.compact,
+                          tapTargetSize: MaterialTapTargetSize.shrinkWrap,
                         ),
                       ),
                     ),
@@ -467,31 +448,33 @@ class _HomePageState extends State<HomePage> {
                 const SizedBox(height: 8),
                 Row(
                   children: [
-                    SegmentedButton<Band>(
-                      segments: const [
-                        ButtonSegment(value: Band.any, label: Text('全部')),
-                        ButtonSegment(value: Band.b24, label: Text('2.4G')),
-                        ButtonSegment(value: Band.b5, label: Text('5G')),
-                        ButtonSegment(value: Band.b6, label: Text('6G')),
-                      ],
-                      selected: {band},
-                      onSelectionChanged: (s) => setState(() => band = s.first),
-                      showSelectedIcon: false,
-                      style: ButtonStyle(
-                        visualDensity: VisualDensity.compact,
-                        tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                    Expanded(
+                      flex: 5,
+                      child: TextField(
+                        controller: remarkCtrl,
+                        decoration: InputDecoration(
+                          labelText: '备注（可选）',
+                          hintText: '例如：客厅',
+                          border: OutlineInputBorder(
+                            borderRadius: BorderRadius.circular(14),
+                          ),
+                          isDense: true,
+                        ),
                       ),
                     ),
-                    const SizedBox(width: 12),
+                    const SizedBox(width: 8),
                     Expanded(
+                      flex: 6,
                       child: TextField(
                         controller: searchCtrl,
                         onChanged: (_) => setState(() {}),
-                        decoration: const InputDecoration(
-                          prefixIcon: Icon(Icons.search),
+                        decoration: InputDecoration(
+                          prefixIcon: const Icon(Icons.search),
                           hintText: '搜索 SSID 或 BSSID',
                           isDense: true,
-                          border: OutlineInputBorder(),
+                          border: OutlineInputBorder(
+                            borderRadius: BorderRadius.circular(14),
+                          ),
                         ),
                       ),
                     ),
@@ -510,8 +493,11 @@ class _HomePageState extends State<HomePage> {
           ),
 
           // 图表
-          Expanded(
-            flex: 6,
+          SizedBox(
+            height: wifiChartHeight(
+              MediaQuery.sizeOf(context).height,
+              list.length,
+            ),
             child: Padding(
               padding: const EdgeInsets.fromLTRB(12, 8, 12, 8),
               child: DecoratedBox(
@@ -519,9 +505,9 @@ class _HomePageState extends State<HomePage> {
                   borderRadius: BorderRadius.circular(16),
                   border: Border.all(color: Theme.of(context).colorScheme.outlineVariant, width: 1),
                 ),
-                child: CustomPaint(
-                  painter: WifiChartPainter(aps: list, brightness: Theme.of(context).brightness),
-                  child: const SizedBox.expand(),
+                child: WifiChart(
+                  aps: list,
+                  brightness: Theme.of(context).brightness,
                 ),
               ),
             ),
@@ -842,6 +828,75 @@ class _HistoryPageState extends State<HistoryPage> {
 
 /* ------------------------------ 绘图（平顶台形） ------------------------------ */
 
+double wifiChartContentWidth(double viewportWidth, int apCount) {
+  final widthForSignals = apCount * 64.0;
+  return widthForSignals > viewportWidth ? widthForSignals : viewportWidth;
+}
+
+double wifiChartHeight(double screenHeight, int apCount) {
+  final extraSignals = (apCount - 6).clamp(0, 12);
+  final desiredHeight = 280.0 + extraSignals * 12;
+  final viewportLimit = screenHeight * 0.46;
+  final limitedHeight = viewportLimit < 420.0 ? viewportLimit : 420.0;
+  final maxHeight = limitedHeight < 240.0 ? 240.0 : limitedHeight;
+  return desiredHeight.clamp(240.0, maxHeight).toDouble();
+}
+
+class WifiChart extends StatefulWidget {
+  final List<AP> aps;
+  final Brightness brightness;
+
+  const WifiChart({
+    super.key,
+    required this.aps,
+    required this.brightness,
+  });
+
+  @override
+  State<WifiChart> createState() => _WifiChartState();
+}
+
+class _WifiChartState extends State<WifiChart> {
+  final _scrollController = ScrollController();
+
+  @override
+  void dispose() {
+    _scrollController.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        final contentWidth =
+            wifiChartContentWidth(constraints.maxWidth, widget.aps.length);
+        final canScroll = contentWidth > constraints.maxWidth;
+
+        return Scrollbar(
+          controller: _scrollController,
+          thumbVisibility: canScroll,
+          scrollbarOrientation: ScrollbarOrientation.bottom,
+          child: SingleChildScrollView(
+            controller: _scrollController,
+            scrollDirection: Axis.horizontal,
+            child: SizedBox(
+              width: contentWidth,
+              height: constraints.maxHeight,
+              child: CustomPaint(
+                painter: WifiChartPainter(
+                  aps: widget.aps,
+                  brightness: widget.brightness,
+                ),
+              ),
+            ),
+          ),
+        );
+      },
+    );
+  }
+}
+
 class WifiChartPainter extends CustomPainter {
   final List<AP> aps;
   final Brightness brightness;
@@ -852,7 +907,7 @@ class WifiChartPainter extends CustomPainter {
 
   @override
   void paint(Canvas canvas, Size size) {
-    final padding = const EdgeInsets.fromLTRB(48, 16, 12, 40);
+    final padding = const EdgeInsets.fromLTRB(72, 52, 12, 40);
     final chart = Rect.fromLTWH(
       padding.left,
       padding.top,
@@ -861,8 +916,8 @@ class WifiChartPainter extends CustomPainter {
     );
 
     final textColor = brightness == Brightness.dark ? Colors.white : Colors.black87;
-    final gridColor = (brightness == Brightness.dark ? Colors.white70 : Colors.black87).withOpacity(0.22);
-    final axisColor = gridColor.withOpacity(0.55);
+    final gridColor = (brightness == Brightness.dark ? Colors.white70 : Colors.black87).withValues(alpha: 0.22);
+    final axisColor = gridColor.withValues(alpha: 0.55);
 
     // 水平网格
     final grid = Paint()
@@ -882,15 +937,23 @@ class WifiChartPainter extends CustomPainter {
       ..color = axisColor;
     canvas.drawRect(chart, axis);
 
-    // 仅占用信道决定范围
-    final occupied = aps.map((e) => e.channel).where((c) => c > 0).toSet().toList()..sort();
+    // 按信号实际带宽决定范围，给 1 信道左侧和最高信道右侧留出完整空间。
+    final chartAps = aps.where((e) => e.channel > 0).toList();
+    final occupied = chartAps.map((e) => e.channel).toSet().toList()..sort();
     int minCh, maxCh;
     if (occupied.isEmpty) {
       minCh = 1;
       maxCh = 165;
     } else {
-      minCh = (occupied.first - 3).clamp(1, 1000);
-      maxCh = (occupied.last + 3).clamp(minCh + 10, 1000);
+      final minSignalChannel = chartAps
+          .map<double>((ap) => ap.channel - ap.bandwidthMhz / 10)
+          .reduce((a, b) => a < b ? a : b);
+      final maxSignalChannel = chartAps
+          .map<double>((ap) => ap.channel + ap.bandwidthMhz / 10)
+          .reduce((a, b) => a > b ? a : b);
+      minCh = (minSignalChannel - 1).floor();
+      maxCh = (maxSignalChannel + 1).ceil();
+      if (maxCh - minCh < 10) maxCh = minCh + 10;
     }
 
     double xOf(num ch) => chart.left + ((ch - minCh) / (maxCh - minCh)) * chart.width;
@@ -901,19 +964,31 @@ class WifiChartPainter extends CustomPainter {
     }
 
     // 刻度
+    final tickStyle =
+        TextStyle(fontSize: 11, color: textColor.withValues(alpha: 0.75));
     for (int r = -100; r <= -30; r += 10) {
       final y = yOf(r);
-      _drawText(canvas, '$r dBm', Offset(padding.left - 44, y - 7),
-          TextStyle(fontSize: 11, color: textColor.withOpacity(0.75)));
+      final tick = _measure('$r dBm', tickStyle);
+      tick.paint(
+        canvas,
+        Offset(chart.left - tick.width - 8, y - tick.height / 2),
+      );
     }
     if (occupied.isNotEmpty) {
-      final step = (occupied.length <= 18) ? 1 : (occupied.length / 18).ceil();
-      for (int i = 0; i < occupied.length; i += step) {
-        final ch = occupied[i];
+      var lastLabelRight = double.negativeInfinity;
+      for (final ch in occupied) {
         final x = xOf(ch);
+        final tick = _measure(
+          '$ch',
+          TextStyle(fontSize: 11, color: textColor.withValues(alpha: 0.75)),
+        );
+        final labelLeft = (x - tick.width / 2)
+            .clamp(chart.left, chart.right - tick.width)
+            .toDouble();
+        if (labelLeft < lastLabelRight + 8) continue;
         canvas.drawLine(Offset(x, chart.bottom), Offset(x, chart.bottom + 4), axis);
-        _drawText(canvas, '$ch', Offset(x - 6, chart.bottom + 6),
-            TextStyle(fontSize: 11, color: textColor.withOpacity(0.75)));
+        tick.paint(canvas, Offset(labelLeft, chart.bottom + 6));
+        lastLabelRight = labelLeft + tick.width;
       }
     }
 
@@ -923,12 +998,14 @@ class WifiChartPainter extends CustomPainter {
         : [Colors.blue.shade800, Colors.red.shade700, Colors.green.shade700, Colors.purple.shade700, Colors.orange.shade800, Colors.indigo.shade800, Colors.teal.shade800, Colors.brown.shade700];
 
     // 平顶台形：左右斜边+平顶，脚落在底线
-    int colorIdx = 0;
-    int labelIdx = 0;
     final baseY = chart.bottom - 1;
+    final placedLabels = <Rect>[];
 
-    for (final ap in aps.where((e) => e.channel > 0)) {
-      final color = palette[colorIdx++ % palette.length];
+    canvas.save();
+    canvas.clipRect(chart);
+    for (int i = 0; i < chartAps.length; i++) {
+      final ap = chartAps[i];
+      final color = palette[i % palette.length];
 
       final widthCh = (ap.bandwidthMhz / 5.0); // MHz -> 信道宽度
       final slopeCh = widthCh * 0.18;          // 斜边宽度（18%）
@@ -952,7 +1029,7 @@ class WifiChartPainter extends CustomPainter {
         ..shader = LinearGradient(
           begin: Alignment.topCenter,
           end: Alignment.bottomCenter,
-          colors: [color.withOpacity(0.28), color.withOpacity(0.06)],
+          colors: [color.withValues(alpha: 0.28), color.withValues(alpha: 0.06)],
         ).createShader(bounds);
       final stroke = Paint()
         ..style = PaintingStyle.stroke
@@ -961,24 +1038,57 @@ class WifiChartPainter extends CustomPainter {
 
       canvas.drawPath(path, fill);
       canvas.drawPath(path, stroke);
+    }
 
-      // 标签（半透明底）
+    // 最后绘制标签，避免被后续信号图形覆盖。
+    for (int i = 0; i < chartAps.length; i++) {
+      final ap = chartAps[i];
+      final color = palette[i % palette.length];
+      final topY = yOf(ap.rssi);
       final label = ap.ssid.isEmpty ? ap.bssid : ap.ssid;
       final tp = _measure(label,
-          const TextStyle(fontSize: 11, fontWeight: FontWeight.w700, color: Colors.white),
+          TextStyle(fontSize: 11, fontWeight: FontWeight.w700, color: color),
           maxWidth: 160);
       final cx = xOf(ap.channel.toDouble());
-      final dy = 14 + (labelIdx++ % 3) * 10;
+      final labelWidth = tp.width + 12;
+      final labelHeight = tp.height + 6;
+      final labelLeft = (cx - labelWidth / 2)
+          .clamp(chart.left + 4, chart.right - labelWidth - 4)
+          .toDouble();
+      final minLabelTop = chart.top + 4;
+      final maxLabelTop = chart.bottom - labelHeight - 4;
+      final preferredTop = (topY - labelHeight - 8)
+          .clamp(minLabelTop, maxLabelTop)
+          .toDouble();
+      final laneStep = labelHeight + 4;
+      final maxLanes = (chart.height / laneStep).ceil();
+      Rect? labelRect;
+      for (int i = 0; i <= maxLanes * 2; i++) {
+        final distance = ((i + 1) ~/ 2) * laneStep;
+        final offset = i == 0 ? 0.0 : (i.isOdd ? distance : -distance);
+        final candidateTop = (preferredTop + offset)
+            .clamp(minLabelTop, maxLabelTop)
+            .toDouble();
+        final candidate =
+            Rect.fromLTWH(labelLeft, candidateTop, labelWidth, labelHeight);
+        if (placedLabels.every((placed) => !placed.inflate(2).overlaps(candidate))) {
+          labelRect = candidate;
+          placedLabels.add(candidate);
+          break;
+        }
+      }
+      if (labelRect == null) continue;
       final rect = RRect.fromRectAndRadius(
-        Rect.fromLTWH(cx - tp.width / 2 - 6, topY - tp.height - dy, tp.width + 12, tp.height + 6),
+        labelRect,
         const Radius.circular(6),
       );
-      final bg = Paint()..color = Colors.black.withOpacity(0.45);
+      final bg = Paint()..color = Colors.black.withValues(alpha: 0.45);
       canvas.drawRRect(rect, bg);
       tp.paint(canvas, Offset(rect.left + 6, rect.top + 3));
     }
+    canvas.restore();
 
-    _drawText(canvas, 'RSSI (dBm)', Offset(8, chart.top - 12),
+    _drawText(canvas, 'RSSI (dBm)', const Offset(20, 10),
         TextStyle(fontSize: 12, color: textColor));
     _drawText(canvas, '信道 (Channel)', Offset(chart.right - 110, chart.bottom + 22),
         TextStyle(fontSize: 12, color: textColor));

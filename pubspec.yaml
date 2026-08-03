@@ -31,11 +31,11 @@ dependencies:
   flutter:
     sdk: flutter
   wifi_scan: ^0.4.1+2      # 扫描 Wi-Fi 接入点
-  permission_handler: ^12.0.1
+  permission_handler: ^13.0.0
   path_provider: ^2.1.3
-  share_plus: ^12.0.0
+  share_plus: ^13.3.0
   open_filex: ^4.3.4
-  file_saver: ^0.3.1
+  file_saver: ^0.4.0
   # The following adds the Cupertino Icons font to your application.
   # Use with the CupertinoIcons class for iOS style icons.
   cupertino_icons: ^1.0.8
@@ -44,22 +44,17 @@ dev_dependencies:
   flutter_test:
     sdk: flutter
   flutter_launcher_icons: ^0.14.4
+  flutter_lints: ^6.0.0
 flutter_launcher_icons:
   android: true
   ios: true
 
   # 最简单：一张图自动出所有尺寸
-  image_path: "assets/app_icon/icon.png"
+  image_path: "assets/app_icon/icon-rounded.png"
 
   # —— 可选：更精致的 Android 自适应图标 & Android 13 单色图标 ——
   remove_alpha_ios: true        # iOS 去掉透明通道，避免审核问题
-  min_sdk_android: 21
-  # The "flutter_lints" package below contains a set of recommended lints to
-  # encourage good coding practices. The lint set provided by the package is
-  # activated in the `analysis_options.yaml` file located at the root of your
-  # package. See that file for information about deactivating specific lint
-  # rules and activating additional ones.
-  flutter_lints: ^5.0.0
+  min_sdk_android: 34
 
 # For information on the generic Dart part of this file, see the
 # following page: https://dart.dev/tools/pub/pubspec
