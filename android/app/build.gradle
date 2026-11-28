@@ -4,50 +4,68 @@ plugins {
     // The Flutter Gradle Plugin must be applied after the Android and Kotlin Gradle plugins.
     id "dev.flutter.flutter-gradle-plugin"
 }
+
 def keystorePropertiesFile = rootProject.file("key.properties")
 def keystoreProperties = new Properties()
 if (keystorePropertiesFile.exists()) {
     keystoreProperties.load(new FileInputStream(keystorePropertiesFile))
 }
+
+def hasSigningConfig = keystorePropertiesFile.exists() &&
+        keystoreProperties.containsKey('storeFile') &&
+        keystoreProperties['storeFile']
+
 android {
-    compileSdkVersion 36
-    namespace "com.example.wifi_analyzer"
+    namespace = "com.example.wifi_analyzer"
+    compileSdk = 37
+    ndkVersion = "28.2.13676358"
+
     defaultConfig {
-        applicationId "com.example.wifi_analyzer"
-        minSdkVersion flutter.minSdkVersion
-        targetSdkVersion 36
-        versionCode 1
-        versionName "1.0.1"
-        // versionName / Code 由 pubspec.yaml 映射
+        applicationId = "com.example.wifi_analyzer"
+        minSdk = 33
+        targetSdk = 36
+        versionCode = flutter.versionCode
+        versionName = flutter.versionName
     }
 
     compileOptions {
-        sourceCompatibility JavaVersion.VERSION_17
-        targetCompatibility JavaVersion.VERSION_17
+        sourceCompatibility = JavaVersion.VERSION_17
+        targetCompatibility = JavaVersion.VERSION_17
     }
-    kotlinOptions { jvmTarget = '17' }
 
-    signingConfigs {
-        release {
-            storeFile file(keystoreProperties['storeFile'])
-            storePassword keystoreProperties['storePassword']
-            keyAlias keystoreProperties['keyAlias']
-            keyPassword keystoreProperties['keyPassword']
-            v1SigningEnabled true
-            v2SigningEnabled true
+    kotlinOptions {
+        jvmTarget = "17"
+    }
+
+    if (hasSigningConfig) {
+        signingConfigs {
+            release {
+                storeFile file(keystoreProperties['storeFile'])
+                storePassword keystoreProperties['storePassword']
+                keyAlias keystoreProperties['keyAlias']
+                keyPassword keystoreProperties['keyPassword']
+                enableV1Signing = false
+                enableV2Signing = true
+                enableV3Signing = true
+                enableV4Signing = true
+            }
         }
     }
 
     buildTypes {
         release {
-            signingConfig signingConfigs.release
-            minifyEnabled true          // R8 混淆/压缩
-            shrinkResources true        // 移除未用资源
+            if (hasSigningConfig) {
+                signingConfig = signingConfigs.release
+            }
+            minifyEnabled = true
+            shrinkResources = true
             proguardFiles getDefaultProguardFile('proguard-android-optimize.txt'),
                     'proguard-rules.pro'
         }
         debug {
-            signingConfig signingConfigs.release // 可选：便于测试 release 签名
+            if (hasSigningConfig) {
+                signingConfig = signingConfigs.release
+            }
         }
     }
 }
